@@ -129,3 +129,26 @@ def test_export_evidence_pcap(tmp_path):
     assert exported[0][DNSQR].qname == b"first.example."
     assert exported[1][DNSQR].qname == b"third.example."
 
+
+
+def test_write_evidence_hash(tmp_path):
+    import hashlib
+    from nettrace.parsers.pcap_loader import export_evidence_pcap, write_evidence_hash
+    from scapy.utils import PcapWriter
+
+    input_pcap = tmp_path / "input.pcap"
+    output_pcap = tmp_path / "evidence.pcap"
+    with PcapWriter(str(input_pcap)) as writer:
+        writer.write(_dns_packet("first.example", 1.0))
+        writer.write(_dns_packet("second.example", 2.0))
+
+    assert export_evidence_pcap(input_pcap, output_pcap, [2]) == 1
+    digests = write_evidence_hash(output_pcap, input_pcap)
+
+    expected = hashlib.sha256(output_pcap.read_bytes()).hexdigest()
+    assert digests["evidence_sha256"] == expected
+    assert digests["source_sha256"] == hashlib.sha256(input_pcap.read_bytes()).hexdigest()
+    sidecar = tmp_path / "evidence.pcap.sha256"
+    assert sidecar.exists()
+    first_line = sidecar.read_text(encoding="utf-8").splitlines()[0]
+    assert first_line == f"{expected}  evidence.pcap"

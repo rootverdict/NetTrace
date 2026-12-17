@@ -9,7 +9,7 @@ from scapy.error import Scapy_Exception
 from nettrace.analysis.evidence import collect_evidence_packet_numbers
 from nettrace.config import ConfigError, load_config
 from nettrace.engine import analyze_pcap
-from nettrace.parsers.pcap_loader import export_evidence_pcap
+from nettrace.parsers.pcap_loader import export_evidence_pcap, write_evidence_hash
 from nettrace.report.html_report import render_html_report
 from nettrace.report.json_export import export_json
 from nettrace.report.markdown_report import build_markdown, default_output_path
@@ -97,6 +97,9 @@ def main() -> None:
             target_packets = collect_evidence_packet_numbers(report.findings)
             written_count = export_evidence_pcap(pcap_path, evidence_pcap_path, target_packets)
             print(f"Evidence PCAP exported: {written_count} packets saved to {evidence_pcap_path.resolve()}")
+            if written_count and evidence_pcap_path.exists():
+                digests = write_evidence_hash(evidence_pcap_path, pcap_path)
+                print(f"Evidence SHA-256: {digests['evidence_sha256']} (sidecar: {digests['sidecar']})")
     except (OSError, ValueError) as exc:
         parser.error(f"report output error: {exc}")
 

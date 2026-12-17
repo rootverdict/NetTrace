@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Iterable, Set
 
@@ -46,4 +47,32 @@ def export_evidence_pcap(
                         break
 
     return written
+
+
+def sha256_file(path: Path, chunk_size: int = 65536) -> str:
+    """Return the SHA-256 hex digest of a file, read in chunks."""
+    hasher = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while chunk := handle.read(chunk_size):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def write_evidence_hash(evidence_pcap: Path, source_pcap: Path | None = None) -> dict[str, str]:
+    """Hash an exported evidence PCAP and write a ``<file>.sha256`` sidecar.
+
+    The sidecar uses ``sha256sum`` format so it can be re-verified with
+    ``sha256sum -c`` (Linux) or by comparing against ``Get-FileHash`` (Windows).
+    The source capture's hash is recorded too, tying the evidence slice back to
+    the exact capture it was cut from.
+    """
+    digests = {"evidence_sha256": sha256_file(evidence_pcap)}
+    lines = [f"{digests['evidence_sha256']}  {evidence_pcap.name}"]
+    if source_pcap is not None and source_pcap.exists():
+        digests["source_sha256"] = sha256_file(source_pcap)
+        lines.append(f"# source capture: {source_pcap.name} sha256={digests['source_sha256']}")
+    sidecar = evidence_pcap.with_name(evidence_pcap.name + ".sha256")
+    sidecar.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    digests["sidecar"] = str(sidecar)
+    return digests
 
